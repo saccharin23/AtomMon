@@ -309,6 +309,14 @@ struct MainHeightKey: PreferenceKey {
 }
 extension Notification.Name { static let atomMonContentHeight = Notification.Name("AtomMonContentHeight") }
 
+/// 每个区块的实测高度（自适应两列分配用）
+struct PanelHeightKey: PreferenceKey {
+    static var defaultValue: [String: CGFloat] = [:]
+    static func reduce(value: inout [String: CGFloat], nextValue: () -> [String: CGFloat]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
 // 主窗口区块标识（自适应排布用）
 enum MainPanel: String, CaseIterable, Identifiable {
     case cpu, mem, gpu, disk, net, tempFan, power
@@ -322,6 +330,8 @@ struct MainView: View {
     /// 沙盒模拟用：给出快照时覆盖真实采样数据（仅渲染用，不影响运行）
     var preview: Snapshot? = nil
     @State private var showSettings = false
+    /// 各区块实测高度（GeometryReader 上报）；未测到时退回估算值
+    @State private var measured: [String: CGFloat] = [:]
     var s: Snapshot { preview ?? sampler.snap }
 
     /// 核心数多时 CPU 区独占整行、每排 4 核；否则留在左列、每排 2 核
@@ -330,6 +340,7 @@ struct MainView: View {
 
     /// 各区块高度的粗略估算（用于把区块分配到两个列里、让两列尽量等高、不留空白）
     private func estHeight(_ p: MainPanel) -> CGFloat {
+        if let h = measured[p.rawValue], h > 10 { return h }
         switch p {
         case .cpu:
             let rows = Int(ceil(Double(max(s.cores.count, 1)) / Double(coresPerRow)))
@@ -343,29 +354,37 @@ struct MainView: View {
         }
     }
 
-    /// 贪心分配：依次把区块放进当前较矮的一列（CPU 固定左列顶部，除非宽布局）
-    private var panelLayout: (left: [MainPanel], right: [MainPanel]) {
+    /// 两列分配：穷举所有分法（CPU 可放左列或右列），取两列高度差最小；
+    /// 剩下的差额均摊到较短一列的块间距里，使两列底边精确对齐、底部不留空白。
+    private var panelLayout: (left: [MainPanel], right: [MainPanel], leftGap: CGFloat, rightGap: CGFloat) {
         let order: [MainPanel] = [.mem, .gpu, .disk, .net, .tempFan, .power]
-        var left: [MainPanel] = wideCPU ? [] : [.cpu]
-        var right: [MainPanel] = []
-        var lh: CGFloat = wideCPU ? 0 : estHeight(.cpu)
-        var rh: CGFloat = 0
-        for p in order {
-            let h = estHeight(p)
-            if lh <= rh { left.append(p); lh += h } else { right.append(p); rh += h }
+        let gap: CGFloat = 12
+        func colH(_ ps: [MainPanel]) -> CGFloat {
+            guard !ps.isEmpty else { return 0 }
+            return ps.reduce(0) { $0 + estHeight($1) } + gap * CGFloat(ps.count - 1)
         }
-        // 二次微调：把较高列末尾的区块挪到较矮列，能缩小高度差才挪（CPU 不参与）
-        while let last = (lh > rh ? left.last : right.last),
-              last != .cpu,
-              abs(lh - rh) > 24,
-              abs((lh > rh ? lh - estHeight(last) : lh) - (lh > rh ? rh + estHeight(last) : rh)) < abs(lh - rh) {
-            if lh > rh {
-                left.removeLast(); right.append(last); lh -= estHeight(last); rh += estHeight(last)
+        let cpuH = estHeight(.cpu)
+        var best: ([MainPanel], [MainPanel]) = (wideCPU ? [] : [.cpu], order)
+        var bestDiff = CGFloat.greatestFiniteMagnitude
+        let n = order.count
+        for mask in 0..<(1 << n) {
+            var l: [MainPanel] = [], r: [MainPanel] = []
+            for i in 0..<n { if mask & (1 << i) != 0 { l.append(order[i]) } else { r.append(order[i]) } }
+            if wideCPU {
+                let d = abs(colH(l) - colH(r))
+                if d < bestDiff { bestDiff = d; best = (l, r) }
             } else {
-                right.removeLast(); left.append(last); rh -= estHeight(last); lh += estHeight(last)
+                // CPU 固定在左列顶部（位置稳定，不随核心数左右跳）
+                let dl = abs((cpuH + (l.isEmpty ? 0 : gap) + colH(l)) - colH(r))
+                if dl < bestDiff { bestDiff = dl; best = ([.cpu] + l, r) }
             }
         }
-        return (left, right)
+        let lh = colH(best.0), rh = colH(best.1)
+        var lg = gap, rg = gap
+        // 差额平摊到较短一列的块间间距（列内 >=2 块时）；单块时靠拉伸该块补足
+        if lh < rh - 0.5, best.0.count >= 2 { lg = gap + (rh - lh) / CGFloat(best.0.count - 1) }
+        if rh < lh - 0.5, best.1.count >= 2 { rg = gap + (lh - rh) / CGFloat(best.1.count - 1) }
+        return (best.0, best.1, lg, rg)
     }
 
     var body: some View {
@@ -387,14 +406,14 @@ struct MainView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     cpuSection
                     HStack(alignment: .top, spacing: 12) {
-                        column(lay.left)
-                        column(lay.right)
+                        column(lay.left, spacing: lay.leftGap)
+                        column(lay.right, spacing: lay.rightGap)
                     }
                 }
             } else {
                 HStack(alignment: .top, spacing: 12) {
-                    column(lay.left)
-                    column(lay.right)
+                    column(lay.left, spacing: lay.leftGap)
+                    column(lay.right, spacing: lay.rightGap)
                 }
             }
             HStack {
@@ -421,16 +440,27 @@ struct MainView: View {
             NotificationCenter.default.post(name: .atomMonContentHeight, object: nil,
                                             userInfo: ["h": h])
         }
+        .onPreferenceChange(PanelHeightKey.self) { hs in
+            if hs != measured { measured = hs }
+        }
     }
 
-    @ViewBuilder private func column(_ panels: [MainPanel]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
+    @ViewBuilder private func column(_ panels: [MainPanel], spacing: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: spacing) {
             ForEach(panels) { p in panelView(p) }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 
     @ViewBuilder private func panelView(_ p: MainPanel) -> some View {
+        panelContent(p)
+            .background(GeometryReader { geo in
+                Color.clear.preference(key: PanelHeightKey.self,
+                                       value: [p.rawValue: geo.size.height])
+            })
+    }
+
+    @ViewBuilder private func panelContent(_ p: MainPanel) -> some View {
         switch p {
         case .cpu:     cpuSection
         case .mem:     memSection

@@ -13,7 +13,7 @@ AtomMon 常驻 macOS 菜单栏，实时显示整机功耗（`⚛ 18W`），点�
 
 单文件 HTML 交互演示（模拟 4 种机型：MacBook Air 8 核无风扇 → Mac Studio 38 核 2 风扇）：
 `docs/demo.html`（下载后双击用浏览器打开即可，零依赖）
-或在线预览：https://htmlpreview.github.io/?https://github.com/saccharin23/AtomMon/main/docs/demo.html
+或直接在线体验：**https://saccharin23.github.io/AtomMon/demo.html**
 
 ## 功能截图
 

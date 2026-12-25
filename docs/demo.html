@@ -356,26 +356,46 @@ function renderMain(){
       <div class="note">累计为 SoC + 内存 + 显示等能耗计数器之和，不含电池充放电损耗；频率为档位表估算值。</div>
     </div>`;
 
-  // 两列分配（与 App 一致的思路：估算高度后放进较矮一列）
-  const est = { cpu: wide? 0 : 56+Math.ceil(state.cores.length/2)*18, mem:94, gpu:69, disk:58+20, net:70+20, tempFan:72, power:61 };
-  const order = [['mem',memCard],['gpu',gpuCard],['disk',diskCard],['net',netCard],['tempFan',fanCard],['power',powerCard]];
-  let L=[], R=[], lh=0, rh=0;
-  let left=[], right=[];
-  for (const [k,html] of order){
-    const h=est[k];
-    if (lh<=rh){ left.push(html); lh+=h; } else { right.push(html); rh+=h; }
+  // 两列分配（与 App 同一算法）：实测卡片高度 → 穷举所有分法取高度差最小 → 差额均摊到较短列间距
+  const cards = { cpu:cpuCard, mem:memCard, gpu:gpuCard, disk:diskCard, net:netCard, tempFan:fanCard, power:powerCard };
+  const orderKeys = ['mem','gpu','disk','net','tempFan','power'];
+  // 离屏量真实渲染高度（列宽 448 = (940 - 32 padding - 12 间距) / 2）
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:absolute;left:-9999px;top:0;width:448px;visibility:hidden;';
+  document.body.appendChild(probe);
+  probe.innerHTML = Object.values(cards).join('');
+  const h = {};
+  [...probe.children].forEach((el,i)=>{ h[Object.keys(cards)[i]] = el.getBoundingClientRect().height; });
+  probe.remove();
+  const gap0 = 12;
+  const colH = ps => ps.length ? ps.reduce((a,k)=>a+h[k],0) + gap0*(ps.length-1) : 0;
+  const n = orderKeys.length;
+  let best = null, bestDiff = 1e9;
+  for (let mask=0; mask<(1<<n); mask++){
+    const l=[], r=[];
+    for (let i=0;i<n;i++) (mask & (1<<i)) ? l.push(orderKeys[i]) : r.push(orderKeys[i]);
+    const lh = wide ? colH(l) : (h.cpu + (l.length ? gap0 : 0) + colH(l));
+    const rh = colH(r);
+    const d = Math.abs(lh-rh);
+    if (d < bestDiff){ bestDiff = d; best = {l, r, lh, rh}; }
   }
+  let lg = gap0, rg = gap0;
+  const lCount = best.l.length + (wide ? 0 : 1);   // 非宽布局左列还含 CPU 卡
+  if (best.lh < best.rh - 0.5 && lCount >= 2) lg = gap0 + (best.rh - best.lh) / (lCount - 1);
+  if (best.rh < best.lh - 0.5 && best.r.length >= 2) rg = gap0 + (best.lh - best.rh) / (best.r.length - 1);
+  const leftHtml = best.l.map(k=>cards[k]).join('');
+  const rightHtml = best.r.map(k=>cards[k]).join('');
 
   if (wide){
     // 当 >12 核：CPU 独占整行，其余按两列排
     document.getElementById('mainGrid').innerHTML =
       `<div class="col span2">${cpuCard}</div>
-       <div class="col">${left.join('')}</div>
-       <div class="col">${right.join('')}</div>`;
+       <div class="col" style="gap:${lg}px">${leftHtml}</div>
+       <div class="col" style="gap:${rg}px">${rightHtml}</div>`;
   } else {
     document.getElementById('mainGrid').innerHTML =
-      `<div class="col">${cpuCard}${left.join('')}</div>
-       <div class="col">${right.join('')}</div>`;
+      `<div class="col" style="gap:${lg}px">${cpuCard}${leftHtml}</div>
+       <div class="col" style="gap:${rg}px">${rightHtml}</div>`;
   }
 }
 

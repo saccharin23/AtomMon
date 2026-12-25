@@ -1,0 +1,9 @@
+# 构建产物
+build/AtomMon.app/
+build/*.iconset/
+build/AtomMon.test
+build/layoutprobe
+build/AppIcon.icns
+build/HelperVersion.swift
+*.dmg
+.DS_Store

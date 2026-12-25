@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AtomMon · 交互演示</title>
+<style>
+  :root{
+    --bg:#1b1c1f; --panel:#26282c; --panel2:#2f3237; --line:#3a3d43;
+    --text:#e8e9ec; --dim:#9aa0a8; --accent:#3b82f6; --good:#34c759; --warn:#ff9f0a;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:radial-gradient(1200px 700px at 50% -10%, #262a31 0%, var(--bg) 60%);
+    color:var(--text); font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",Arial,sans-serif;
+    padding:28px 16px 60px; min-height:100vh;
+  }
+  .wrap{max-width:1000px;margin:0 auto}
+  .topbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:18px}
+  .brand{display:flex;align-items:center;gap:10px}
+  .brand .atom{font-size:22px}
+  .brand b{font-size:18px;letter-spacing:.3px}
+  .brand span{font-size:12px;color:var(--dim)}
+  .machines{display:flex;gap:8px;flex-wrap:wrap}
+  .mach{padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel);
+        color:var(--dim);font-size:12px;cursor:pointer;transition:.15s}
+  .mach:hover{color:var(--text);border-color:#4a4f57}
+  .mach.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .tabs{display:flex;gap:6px;margin-bottom:14px}
+  .tab{padding:6px 14px;border-radius:8px;background:var(--panel);border:1px solid var(--line);
+       color:var(--dim);font-size:12px;cursor:pointer}
+  .tab.on{color:#fff;border-color:#4a4f57;background:var(--panel2)}
+  .stage{display:flex;justify-content:center}
+  .hidden{display:none !important}
+
+  /* ---------- 主窗口 ---------- */
+  .win{width:940px;max-width:100%;background:#202226;border:1px solid var(--line);border-radius:12px;
+       padding:16px;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+  .winhead{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+  .winhead .atom{font-size:22px}
+  .winhead h1{font-size:16px;margin:0;font-weight:600}
+  .winhead .sub{font-size:10px;color:var(--dim)}
+  .winhead .right{margin-left:auto;display:flex;align-items:baseline;gap:6px}
+  .winhead .watt{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums}
+  .winhead .tag{font-size:10px;color:var(--dim)}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+  .grid .span2{grid-column:1 / -1}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+  .col{display:flex;flex-direction:column;gap:12px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px}
+  .card h2{font-size:12px;font-weight:600;color:var(--dim);margin:0 0 8px}
+  .row{display:flex;align-items:center;gap:8px;font-size:11px}
+  .row + .row{margin-top:6px}
+  .bar{height:6px;border-radius:3px;background:#3a3d44;overflow:hidden;flex:0 0 auto}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,#2f7df6,#5aa6ff);border-radius:3px;transition:width .5s}
+  .num{font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .dim{color:var(--dim)}
+  .grow{flex:1}
+  .metrics{display:flex;gap:18px;flex-wrap:wrap;margin-top:8px}
+  .metric .k{font-size:10px;color:var(--dim)}
+  .metric .v{font-size:13px;font-weight:500;font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .cores{display:grid;gap:4px 10px;margin-top:2px}
+  .core{display:flex;align-items:center;gap:5px;font-size:11px;min-width:0}
+  .core .lbl{width:26px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .core .pct{width:30px;text-align:right;font-variant-numeric:tabular-nums}
+  .core .ghz{color:var(--dim);font-size:10px}
+  .note{font-size:9px;color:var(--dim);margin-top:8px;line-height:1.5}
+  .gear{margin:10px 0 0 auto;width:30px;height:30px;border-radius:50%;background:#33415a;color:#cfe0ff;
+        display:flex;align-items:center;justify-content:center;cursor:pointer;border:0;font-size:14px}
+  .gear:hover{background:#3d4d6b}
+
+  /* ---------- 简洁面板 ---------- */
+  .pop{width:326px;background:#2b2d31;border:1px solid #3d4046;border-radius:12px;padding:12px;
+       box-shadow:0 18px 46px rgba(0,0,0,.5)}
+  .pop .ph{display:flex;align-items:center;gap:6px;margin-bottom:8px}
+  .pop .ph .atom{font-size:15px}
+  .pop .ph b{font-size:13px}
+  .pop .ph .eta{margin-left:auto;font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
+  .pop hr{border:0;border-top:1px solid #3d4046;margin:8px 0}
+  .prow{display:flex;align-items:center;gap:6px;font-size:11px;padding:3px 0}
+  .prow .k{width:34px;color:var(--text)}
+  .prow .v{font-variant-numeric:tabular-nums}
+  .tools{display:flex;gap:6px;margin-top:8px}
+  .tool{flex:1;padding:5px 0;border-radius:6px;font-size:10px;text-align:center;cursor:pointer;
+        background:#3a3d44;border:0;color:var(--text)}
+  .tool:hover{background:#444850}
+  .tool.on{background:var(--accent);color:#fff}
+  .popfoot{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:10px;color:var(--dim)}
+  .popfoot button{background:none;border:0;color:var(--dim);cursor:pointer;font-size:10px}
+  .popfoot button:hover{color:var(--text)}
+
+  /* ---------- 设置 ---------- */
+  .set{width:420px;max-width:100%;background:#2b2d31;border:1px solid #3d4046;border-radius:12px;padding:14px;
+       box-shadow:0 18px 46px rgba(0,0,0,.5);font-size:12px}
+  .set h3{font-size:12px;margin:0 0 8px;color:var(--text)}
+  .set .sec{font-size:10px;color:var(--dim);margin:12px 0 6px}
+  .chk{display:flex;flex-wrap:wrap;gap:6px 14px}
+  .chk label{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text)}
+  .stat{background:#232528;border:1px solid #3d4046;border-radius:8px;padding:8px 10px;margin-top:6px}
+  .stat .line{display:flex;gap:8px;align-items:center;font-size:11px}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--good);display:inline-block}
+  .hint{font-size:9px;color:var(--dim);margin-top:6px;line-height:1.5}
+
+  .foot{margin:26px auto 0;max-width:940px;font-size:11px;color:var(--dim);line-height:1.8;text-align:center}
+  .foot a{color:#7fb2ff;text-decoration:none}
+  @media (max-width:760px){
+    .cols,.grid{grid-template-columns:1fr}
+    .grid .span2{grid-column:auto}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <div class="brand">
+      <span class="atom">⚛</span>
+      <b>AtomMon</b>
+      <span>macOS 菜单栏硬件监控 · 交互式演示</span>
+    </div>
+    <div class="machines" id="machines"></div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab on" data-view="main">主窗口</button>
+    <button class="tab" data-view="pop">简洁面板</button>
+    <button class="tab" data-view="settings">设置弹层</button>
+  </div>
+
+  <div class="stage">
+
+    <!-- 主窗口 -->
+    <div class="win" id="viewMain">
+      <div class="winhead">
+        <span class="atom">⚛</span>
+        <div>
+          <h1>AtomMon</h1>
+          <div class="sub">开机于 <span id="bootTime">2026/12/23 22:49</span></div>
+        </div>
+        <div class="right">
+          <span class="watt" id="headWatt">12.4 W</span>
+          <span class="tag">瞬时</span>
+        </div>
+      </div>
+
+      <div class="grid" id="mainGrid">
+        <div class="col" id="colLeft"></div>
+        <div class="col" id="colRight"></div>
+      </div>
+
+      <div style="display:flex"><button class="gear" title="设置" onclick="show('settings')">⚙</button></div>
+    </div>
+
+    <!-- 简洁面板 -->
+    <div class="pop hidden" id="viewPop">
+      <div class="ph">
+        <span class="atom">⚛</span><b>AtomMon</b>
+        <span class="eta" id="eta">电源供电</span>
+      </div>
+      <hr>
+      <div id="popRows"></div>
+      <hr>
+      <div class="tools">
+        <button class="tool" id="toolClam" onclick="toggleClam()">合盖不休眠</button>
+        <button class="tool" onclick="alert('演示：屏幕进入清洁模式（真实应用中为黑屏+退出快捷键）')">清洁屏幕</button>
+        <button class="tool" onclick="alert('演示：键盘输入被屏蔽（真实应用中按 Cmd+⌥+⌃+⇧+Return 退出）')">清洁键盘</button>
+      </div>
+      <div class="popfoot">
+        <button onclick="show('main')">主窗口</button>
+        <span id="clamHint"></span>
+        <button onclick="alert('演示：退出 AtomMon（租约失效后 11 秒内自动恢复可休眠）')">退出</button>
+      </div>
+    </div>
+
+    <!-- 设置弹层 -->
+    <div class="set hidden" id="viewSettings">
+      <div class="sec">简洁面板显示内容</div>
+      <div class="chk">
+        <label><input type="checkbox" checked> CPU 使用率与频率</label>
+        <label><input type="checkbox" checked> 每核心明细</label>
+        <label><input type="checkbox" checked> 内存与交换</label>
+        <label><input type="checkbox" checked> GPU 使用率与频率</label>
+        <label><input type="checkbox" checked> CPU / GPU 温度</label>
+        <label><input type="checkbox" checked> 风扇转速</label>
+        <label><input type="checkbox" checked> 瞬时 / 输入功耗</label>
+        <label><input type="checkbox" checked> 开机以来累计能耗</label>
+        <label><input type="checkbox" checked> 磁盘读写与容量</label>
+        <label><input type="checkbox" checked> 网络上传 / 下载速率</label>
+        <label><input type="checkbox" checked> 网络 IP 与接口名</label>
+      </div>
+      <div class="sec">通用</div>
+      <div class="stat">
+        <label><input type="checkbox"> 开机自启（登录时自动启动）</label>
+      </div>
+      <div class="sec">特权助手（合盖不休眠）</div>
+      <div class="stat">
+        <div class="line"><span class="dot"></span><b>已安装 · 运行中</b></div>
+        <div class="line" style="color:var(--dim)">服务 运行中 · 合盖不休眠 未开启</div>
+        <div class="line" style="color:var(--dim)">版本 279737ec1a1e · 电池 &lt;20% 时自动恢复休眠</div>
+      </div>
+      <div class="sec">Xcode 命令行工具</div>
+      <div class="stat">
+        <div class="line"><span class="dot"></span><b>已安装</b></div>
+        <div class="line" style="color:var(--dim)">swiftc: /usr/bin/swiftc</div>
+      </div>
+      <div class="hint">安装/卸载会在「终端」里运行脚本，需要输入开机密码确认；助手只在 AtomMon 退出或电量 &lt;20% 时自动恢复休眠。</div>
+    </div>
+
+  </div>
+
+  <div class="foot">
+    <div>本页面是 <b>AtomMon</b> 真实 macOS 应用的交互式模拟（数据为模拟值），用于评审快速体验界面与功能。</div>
+    <div>真实应用（Swift / SwiftUI 原生，零第三方依赖）：<a href="https://github.com/saccharin23/AtomMon" target="_blank">github.com/saccharin23/AtomMon</a></div>
+  </div>
+</div>
+
+<script>
+/* ==== 机型配置 ==== */
+const MACHINES = [
+  { id:'air', name:'MacBook Air 13" · 8 核 · 无风扇', e:4, p:4, fans:[], memTotal:16, diskTotal:494, diskUsed:211,
+    power:7.8, onAC:false, batt:72, adapter:0, temp:[46.2,44.1] },
+  { id:'mbp', name:'MacBook Pro 14" · 12 核 · 2 风扇', e:4, p:8, fans:[1780,1620], memTotal:32, diskTotal:994, diskUsed:133,
+    power:12.4, onAC:true, batt:58, adapter:96, temp:[52.3,49.8] },
+  { id:'studio20', name:'Mac Studio · 20 核 · 2 风扇', e:4, p:16, fans:[1110,1090], memTotal:64, diskTotal:994, diskUsed:188,
+    power:21.4, onAC:true, batt:0, adapter:0, temp:[55.1,51.7] },
+  { id:'studio38', name:'Mac Studio · 38 核 · 2 风扇', e:4, p:34, fans:[1320,1305], memTotal:128, diskTotal:1994, diskUsed:402,
+    power:26.8, onAC:true, batt:0, adapter:0, temp:[57.4,53.2] },
+];
+
+let cur = MACHINES[1];
+let state = null;
+let clamOn = false;
+
+const fmt = (v,d=1)=>v.toFixed(d);
+const ghz = mhz=> (mhz/1000).toFixed(2)+' GHz';
+
+function makeState(m){
+  const cores=[];
+  for(let i=0;i<m.e;i++) cores.push({name:`E${i+1}`, usage:0.18+Math.random()*0.15, freq:2100+Math.random()*180});
+  for(let i=0;i<m.p;i++) cores.push({name:`P${i+1}`, usage:0.08+Math.random()*0.3, freq:2900+Math.random()*400});
+  return {
+    m, cores,
+    gpu:{usage:0.18+Math.random()*0.3, freq:600+Math.random()*300, watts:1.2+Math.random()*1.5, vram:0.8+Math.random()*0.8},
+    mem:{pct:0.42+Math.random()*0.25, swap:0.01},
+    disk:{r:2e6+Math.random()*6e6, w:1e5+Math.random()*6e5},
+    net:{up:5000+Math.random()*30000, down:4000+Math.random()*30000},
+    energy:72.5,
+    power:m.power,
+    boot: Date.now()-1000*60*60*26,
+    t0: Date.now(),
+  };
+}
+
+/* ==== 渲染 ==== */
+function bar(v, w=120){ return `<span class="bar" style="width:${w}px"><i style="width:${Math.min(100,v*100).toFixed(0)}%"></i></span>`; }
+function metric(k,v){ return `<div class="metric"><div class="k">${k}</div><div class="v">${v}</div></div>`; }
+
+function coreGrid(cols){
+  return `<div class="cores" style="grid-template-columns:repeat(${cols},1fr)">` +
+    state.cores.map(c=>`<div class="core">
+        <span class="lbl">${c.name}</span>
+        ${bar(c.usage, cols===4?46:56)}
+        <span class="pct num" data-core-pct="${c.name}">${Math.round(c.usage*100)}%</span>
+        <span class="ghz num" data-core-ghz="${c.name}">${ghz(c.freq)}</span>
+      </div>`).join('') + '</div>';
+}
+
+function renderMain(){
+  const m=state.m;
+  const wide = state.cores.length > 12;
+  const cols = wide ? 4 : 2;
+  const avgUsage = state.cores.reduce((a,c)=>a+c.usage,0)/state.cores.length;
+  const cpuW = state.cores.reduce((a,c)=>a+c.usage,0)*0.55+0.6;
+
+  const cpuCard = `<div class="card ${wide?'span2':''}">
+      <h2>CPU</h2>
+      <div class="row">
+        <span class="dim">总使用率</span>${bar(avgUsage,160)}
+        <b class="num" id="cpuPct">${Math.round(avgUsage*100)}%</b>
+        <span class="grow"></span>
+        <span class="dim num">功率 ${cpuW.toFixed(1)} W</span>
+      </div>
+      ${coreGrid(cols)}
+    </div>`;
+
+  const memCard = `<div class="card">
+      <h2>内存</h2>
+      <div class="row">
+        ${bar(state.mem.pct,110)}<b class="num" id="memPct">${Math.round(state.mem.pct*100)}%</b>
+        <span class="dim num">${(state.mem.pct*m.memTotal).toFixed(1)} / ${m.memTotal} GB</span>
+        <span class="grow"></span><span class="dim num">交换 ${m.fans.length? '0.01':'0.00'} GB</span>
+      </div>
+      <div class="metrics">
+        ${metric('App',(state.mem.pct*m.memTotal*0.72).toFixed(1)+' GB')}
+        ${metric('联动','3.4 GB')}
+        ${metric('压缩','4.8 GB')}
+        ${metric('缓存文件','6.2 GB')}
+        ${metric('空闲','2.0 GB')}
+      </div>
+    </div>`;
+
+  const gpuCard = `<div class="card">
+      <h2>GPU</h2>
+      <div class="row">${bar(state.gpu.usage,160)}<b class="num" id="gpuPct">${Math.round(state.gpu.usage*100)}%</b>
+        <span class="dim num" id="gpuGhz">${Math.round(state.gpu.freq)} MHz</span>
+        <span class="grow"></span>
+        <span class="dim num">显存 ${state.gpu.vram.toFixed(1)} GB</span>
+        <span class="dim num">功率 ${state.gpu.watts.toFixed(1)} W</span>
+      </div>
+    </div>`;
+
+  const diskCard = `<div class="card">
+      <h2>磁盘</h2>
+      <div class="row"><span class="dim">系统卷</span>${bar(m.diskUsed/m.diskTotal,160)}
+        <span class="num">${m.diskUsed} / ${m.diskTotal} GB</span>
+        <span class="dim num">可用 ${m.diskTotal-m.diskUsed} GB</span></div>
+      <div class="row"><span class="num">disk0</span><span class="dim">内置磁盘</span>
+        <span class="num" id="diskR">读 ${(state.disk.r/1e6).toFixed(1)} MB/s</span>
+        <span class="num" id="diskW">写 ${(state.disk.w/1e3).toFixed(0)} KB/s</span></div>
+    </div>`;
+
+  const netCard = `<div class="card">
+      <h2>网络</h2>
+      <div class="row"><b style="color:var(--good)">已连接</b>
+        <span class="num" id="netUp">↑ ${(state.net.up/1000).toFixed(0)} KB/s</span>
+        <span class="num" id="netDown">↓ ${(state.net.down/1000).toFixed(0)} KB/s</span></div>
+      <div class="row"><span class="num">en0</span><span class="dim num">172.29.48.142</span>
+        <span class="dim num">累计 ↑47.2 MB ↓9.5 MB</span></div>
+      <div class="note">速率为接口字节计数器差分；累计自 AtomMon 本次启动起算。</div>
+    </div>`;
+
+  let fanMetrics = '';
+  if (m.fans.length===0){
+    fanMetrics = metric('散热','被动散热');
+  } else if (m.fans.length===1){
+    fanMetrics = metric('风扇', Math.round(m.fans[0])+' RPM');
+  } else {
+    fanMetrics = m.fans.map((r,i)=>metric(`风扇 ${i+1} / ${m.fans.length}`, Math.round(r)+' RPM')).join('');
+  }
+  const fanCard = `<div class="card">
+      <h2>${m.fans.length===0?'温度（无风扇）':'温度与风扇'}</h2>
+      <div class="metrics">
+        ${metric('CPU 平均温度',m.temp[0].toFixed(1)+' °C')}
+        ${metric('GPU 平均温度',m.temp[1].toFixed(1)+' °C')}
+        ${fanMetrics}
+      </div>
+    </div>`;
+
+  const powerCard = `<div class="card">
+      <h2>功耗</h2>
+      <div class="metrics">
+        ${metric('瞬时功耗',state.power.toFixed(1)+' W')}
+        ${metric('外部输入', m.onAC ? (m.adapter? state.power*1.07 : state.power*0.9).toFixed(1)+' W'+(m.adapter?`（适配器 ${m.adapter} W）`:''):'0 W（电池）')}
+        ${metric('开机以来累计',state.energy.toFixed(1)+' Wh')}
+      </div>
+      <div class="note">累计为 SoC + 内存 + 显示等能耗计数器之和，不含电池充放电损耗；频率为档位表估算值。</div>
+    </div>`;
+
+  // 两列分配（与 App 一致的思路：估算高度后放进较矮一列）
+  const est = { cpu: wide? 0 : 56+Math.ceil(state.cores.length/2)*18, mem:94, gpu:69, disk:58+20, net:70+20, tempFan:72, power:61 };
+  const order = [['mem',memCard],['gpu',gpuCard],['disk',diskCard],['net',netCard],['tempFan',fanCard],['power',powerCard]];
+  let L=[], R=[], lh=0, rh=0;
+  let left=[], right=[];
+  for (const [k,html] of order){
+    const h=est[k];
+    if (lh<=rh){ left.push(html); lh+=h; } else { right.push(html); rh+=h; }
+  }
+
+  if (wide){
+    // 当 >12 核：CPU 独占整行，其余按两列排
+    document.getElementById('mainGrid').innerHTML =
+      `<div class="col span2">${cpuCard}</div>
+       <div class="col">${left.join('')}</div>
+       <div class="col">${right.join('')}</div>`;
+  } else {
+    document.getElementById('mainGrid').innerHTML =
+      `<div class="col">${cpuCard}${left.join('')}</div>
+       <div class="col">${right.join('')}</div>`;
+  }
+}
+
+function renderPop(){
+  const m=state.m;
+  const rows = [];
+  const avg = state.cores.reduce((a,c)=>a+c.usage,0)/state.cores.length;
+  rows.push(`<div class="prow"><span class="k">CPU</span><span class="v">${Math.round(avg*100)}%</span>
+              <span class="dim">${ghz(2900+Math.random()*400)}</span></div>`);
+  rows.push(`<div class="prow"><span class="k">内存</span><span class="v">${Math.round(state.mem.pct*100)}%</span>
+              <span class="dim">交换 ${m.fans.length? '0.01':'0.00'} GB</span></div>`);
+  rows.push(`<div class="prow"><span class="k">GPU</span><span class="v">${Math.round(state.gpu.usage*100)}%</span>
+              <span class="dim">${Math.round(state.gpu.freq)} MHz</span></div>`);
+  if (m.fans.length===0){
+    rows.push(`<div class="prow"><span class="k">风扇</span><span class="v">无风扇</span><span class="dim">被动散热</span></div>`);
+  } else if (m.fans.length===1){
+    rows.push(`<div class="prow"><span class="k">风扇</span><span class="v">${Math.round(m.fans[0])} RPM</span><span class="dim">单风扇</span></div>`);
+  } else {
+    rows.push(`<div class="prow"><span class="k">风扇</span><span class="v">${m.fans.map(r=>Math.round(r)).join(' / ')} RPM</span><span class="dim">2 个</span></div>`);
+  }
+  rows.push(`<div class="prow"><span class="k">功耗</span><span class="v">${state.power.toFixed(1)} W</span>
+              <span class="dim">${m.onAC?'输入 '+(m.adapter? (state.power*1.07).toFixed(1):(state.power*0.9).toFixed(1))+' W':'电池供电'}</span></div>`);
+  rows.push(`<div class="prow"><span class="k">累计</span><span class="v">${state.energy.toFixed(1)} Wh</span></div>`);
+  rows.push(`<div class="prow"><span class="k">磁盘</span><span class="v">读 ${(state.disk.r/1e6).toFixed(1)} MB/s</span>
+              <span class="dim">写 ${(state.disk.w/1e3).toFixed(0)} KB/s</span></div>`);
+  rows.push(`<div class="prow"><span class="k">网络</span><span class="v">↑${(state.net.up/1000).toFixed(0)} KB/s</span>
+              <span class="dim">↓${(state.net.down/1000).toFixed(0)} KB/s</span></div>`);
+  rows.push(`<div class="prow"><span class="k">IP</span><span class="v">172.29.48.142</span><span class="dim">en0</span></div>`);
+
+  document.getElementById('popRows').innerHTML = rows.join('');
+  document.getElementById('eta').textContent = m.onAC ? '电源供电' : `预计可用 ${Math.floor(m.batt*0.3)}h·${Math.round(m.batt*0.3%1*60)}m`;
+  document.getElementById('toolClam').classList.toggle('on', clamOn);
+  document.getElementById('clamHint').textContent = clamOn ? '租约生效中（每 2 秒续约）' : '';
+}
+
+/* ==== 交互 ==== */
+function show(v){
+  document.getElementById('viewMain').classList.toggle('hidden', v!=='main');
+  document.getElementById('viewPop').classList.toggle('hidden', v!=='pop');
+  document.getElementById('viewSettings').classList.toggle('hidden', v!=='settings');
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('on', t.dataset.view===v));
+}
+
+function toggleClam(){
+  clamOn = !clamOn;
+  renderPop();
+}
+
+function pickMachine(id){
+  cur = MACHINES.find(m=>m.id===id);
+  state = makeState(cur);
+  clamOn = false;
+  document.querySelectorAll('.mach').forEach(b=>b.classList.toggle('on', b.dataset.id===id));
+  document.getElementById('headWatt').textContent = state.power.toFixed(1)+' W';
+  document.getElementById('bootTime').textContent = new Date(state.boot).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+  renderMain(); renderPop();
+}
+
+/* ==== 实时数据 ==== */
+function tick(){
+  if(!state) return;
+  const m = state.m;
+  // cores
+  for (const c of state.cores){
+    c.usage = Math.max(0.02, Math.min(0.95, c.usage + (Math.random()-0.5)*0.12));
+    c.freq = Math.max(1200, Math.min(3700, c.freq + (Math.random()-0.5)*120));
+  }
+  state.gpu.usage = Math.max(0.05, Math.min(0.95, state.gpu.usage + (Math.random()-0.5)*0.15));
+  state.gpu.freq  = Math.max(400, Math.min(1300, state.gpu.freq + (Math.random()-0.5)*60));
+  state.gpu.watts = 0.8 + state.gpu.usage*3;
+  state.mem.pct   = Math.max(0.2, Math.min(0.9, state.mem.pct + (Math.random()-0.5)*0.01));
+  state.disk.r    = Math.max(0, state.disk.r*(0.7+Math.random()*0.6));
+  state.disk.w    = Math.max(0, state.disk.w*(0.7+Math.random()*0.6));
+  state.net.up    = Math.max(0, state.net.up*(0.6+Math.random()*0.8));
+  state.net.down  = Math.max(0, state.net.down*(0.6+Math.random()*0.8));
+
+  // 功耗小幅波动，累计能耗按功率累积
+  state.power = m.power * (0.94 + Math.random()*0.12);
+  state.energy += state.power / 3600;
+
+  // 更新主窗口（如果可见）
+  if (!document.getElementById('viewMain').classList.contains('hidden')){
+    document.getElementById('headWatt').textContent = state.power.toFixed(1)+' W';
+    const avg = state.cores.reduce((a,c)=>a+c.usage,0)/state.cores.length;
+    const cpuPct=document.getElementById('cpuPct'); if(cpuPct) cpuPct.textContent = Math.round(avg*100)+'%';
+    for (const c of state.cores){
+      const p=document.querySelector(`[data-core-pct="${c.name}"]`);
+      if(p) p.textContent = Math.round(c.usage*100)+'%';
+      const g=document.querySelector(`[data-core-ghz="${c.name}"]`);
+      if(g) g.textContent = ghz(c.freq);
+    }
+    const gpuPct=document.getElementById('gpuPct'); if(gpuPct) gpuPct.textContent=Math.round(state.gpu.usage*100)+'%';
+    const gpuGhz=document.getElementById('gpuGhz'); if(gpuGhz) gpuGhz.textContent=Math.round(state.gpu.freq)+' MHz';
+    const memPct=document.getElementById('memPct'); if(memPct) memPct.textContent=Math.round(state.mem.pct*100)+'%';
+    const dr=document.getElementById('diskR'); if(dr) dr.textContent=`读 ${(state.disk.r/1e6).toFixed(1)} MB/s`;
+    const dw=document.getElementById('diskW'); if(dw) dw.textContent=`写 ${(state.disk.w/1e3).toFixed(0)} KB/s`;
+    const nu=document.getElementById('netUp'); if(nu) nu.textContent=`↑ ${(state.net.up/1000).toFixed(0)} KB/s`;
+    const nd=document.getElementById('netDown'); if(nd) nd.textContent=`↓ ${(state.net.down/1000).toFixed(0)} KB/s`;
+  }
+  if (!document.getElementById('viewPop').classList.contains('hidden')) renderPop();
+}
+
+/* ==== 初始化 ==== */
+(function init(){
+  const box = document.getElementById('machines');
+  MACHINES.forEach(m=>{
+    const b=document.createElement('button');
+    b.className='mach'+(m.id===cur.id?' on':''); b.dataset.id=m.id; b.textContent=m.name;
+    b.onclick=()=>pickMachine(m.id);
+    box.appendChild(b);
+  });
+  document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>show(t.dataset.view));
+  pickMachine(cur.id);
+  setInterval(tick, 1000);
+})();
+</script>
+</body>
+</html>

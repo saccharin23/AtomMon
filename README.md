@@ -81,4 +81,4 @@ open /Applications/AtomMon.app
 
 ## 作者 / 声明
 
-本项目为大学生 Vibe Coding 创意征集参评作品，由 AI 辅助开发（Vibe Coding）。
+本项目由一位非专业大学生由于 token 额度月末用不完，通过 AI 辅助开发（Vibe Coding）。

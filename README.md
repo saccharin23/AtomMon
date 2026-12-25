@@ -9,6 +9,12 @@ AtomMon 常驻 macOS 菜单栏，实时显示整机功耗（`⚛ 18W`），点�
 
 全部用 Swift + SwiftUI 原生实现，**无第三方依赖、不联网**，app 体积约 2.5 MB。
 
+## 在线演示（无需安装）
+
+单文件 HTML 交互演示（模拟 4 种机型：MacBook Air 8 核无风扇 → Mac Studio 38 核 2 风扇）：
+`docs/demo.html`（下载后双击用浏览器打开即可，零依赖）
+或在线预览：https://htmlpreview.github.io/?https://github.com/saccharin23/AtomMon/main/docs/demo.html
+
 ## 功能截图
 
 - 主窗口（双列自适应）：`docs/screenshots/main.png`

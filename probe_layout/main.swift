@@ -87,9 +87,16 @@ DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
         w.contentView = host
         w.layoutIfNeeded()
         host.layoutSubtreeIfNeeded()
+        // 让 SwiftUI 完成至少两轮布局（preference 回调是异步的），measured 高度才就位
+        RunLoop.main.run(until: Date().addingTimeInterval(0.45))
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.45))
+        host.layoutSubtreeIfNeeded()
         let fit = host.fittingSize
         // 重新按真实内容高度布局一次，确保截到完整高度
         host.frame = NSRect(x: 0, y: 0, width: 940, height: max(fit.height, 200))
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.35))
         host.layoutSubtreeIfNeeded()
         guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { continue }
         host.cacheDisplay(in: host.bounds, to: rep)
